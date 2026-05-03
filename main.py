@@ -1,44 +1,50 @@
 from fastapi import FastAPI
 import uvicorn
 import joblib
-from pydantic import  BaseModel
+from pydantic import BaseModel
 
 model = joblib.load('model_titanic.pkl')
 scaler = joblib.load('scaler_titanic.pkl')
 
-titanic_app = FastAPI()
+app = FastAPI()
+
 
 class TitanicSchema(BaseModel):
     Pclass: int
     Sex: str
-    Age: int
+    Age: float
     Fare: float
     FamilySize: int
     Embarked: str
+    SibSp: int
 
 
-@titanic_app.post("/predict")
+@app.post("/predict")
 async def titanic_predict(titanic: TitanicSchema):
-    titanic_data = titanic.model_dump()
+    sex = 1 if titanic.Sex == "male" else 0
 
-    new_gender = titanic_data.pop('Sex')
-    gender_1_0 =[
-        1 if new_gender == 'female' else 0,
+    embarked_map = {"S": 0, "C": 1, "Q": 2}
+    embarked = embarked_map[titanic.Embarked]
+
+    data = [
+        titanic.Pclass,
+        sex,
+        titanic.Age,
+        titanic.Fare,
+        titanic.FamilySize,
+        embarked,
+        titanic.SibSp
     ]
 
-    new_embarked = titanic_data.pop('Embarked')
-    embarked_1_0 =[
-        1 if new_embarked == 'Q' else 0,
-        1 if new_embarked == 'S' else 0,
-    ]
+    print("FEATURE COUNT:", len(data))  # DEBUG
 
-    data = list(titanic_data.values()) + embarked_1_0 + gender_1_0
     scaled_data = scaler.transform([data])
     pred = model.predict(scaled_data)[0]
-    pred_label = {1: 'Alive', 0: 'No Alive'}
-    return {'Person':pred_label[pred]}
+
+    return {
+        "Person": "Alive" if pred == 1 else "Not Alive"
+    }
 
 
-
-if __name__ == '__main__':
-    uvicorn.run(titanic_app, host='127.0.0.1', port=8011)
+if __name__ == "__main__":
+    uvicorn.run(app, host="127.0.0.1", port=8011)
